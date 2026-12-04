@@ -1,4 +1,4 @@
-"""Общий клиент для трёх транспортов, с записью сообщений на границе транспорта."""
+"""Общий MCP-клиент с записью сообщений на границе транспорта."""
 
 import asyncio
 import os
@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ARCA_URL = "https://app.arca.inc/api/public/mcp"
 SOURCES = {
     "stdio": "Локальный процесс · stdio",
+    "faers": "Данные FAERS · локальный MCP",
     "sse": "Локальный сервер · SSE",
     "remote": "Внешний сервер · FDA / PubMed",
 }
@@ -60,9 +61,10 @@ class RecordedStream:
 
 @asynccontextmanager
 async def transport(source):
-    if source == "stdio":
+    if source in ("stdio", "faers"):
+        module = "mcp_tools.faers_server" if source == "faers" else "mcp_tools.server"
         parameters = StdioServerParameters(
-            command=sys.executable, args=["-m", "mcp_tools.server"], cwd=ROOT
+            command=sys.executable, args=["-m", module], cwd=ROOT
         )
         async with stdio_client(parameters) as streams:
             yield streams

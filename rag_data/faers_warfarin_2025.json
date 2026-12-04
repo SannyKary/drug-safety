@@ -1,0 +1,109 @@
+{
+  "source": "FAERS via openFDA",
+  "drug": "warfarin",
+  "period": {
+    "field": "receivedate",
+    "from": "2025-01-01",
+    "through": "2025-12-31"
+  },
+  "retrieved_on": "2026-12-04",
+  "openfda_last_updated": "2026-10-28",
+  "count_unit": "FAERS report records returned by openFDA",
+  "local_deduplication": false,
+  "id_type": "local row identifier",
+  "ranking_query": "https://api.fda.gov/drug/event.json?search=receivedate%3A%5B20250101+TO+20251231%5D+AND+patient.drug.openfda.generic_name%3A%22warfarin%22&count=patient.reaction.reactionmeddrapt.exact&limit=100",
+  "count_queries": {
+    "n_drug": "https://api.fda.gov/drug/event.json?search=receivedate%3A%5B20250101+TO+20251231%5D+AND+patient.drug.openfda.generic_name%3A%22warfarin%22&limit=1",
+    "n_all": "https://api.fda.gov/drug/event.json?search=receivedate%3A%5B20250101+TO+20251231%5D&limit=1"
+  },
+  "selection": {
+    "rule": "Take the four highest-ranked terms not excluded by the dossier's PROCESS_TERMS, and add HAEMORRHAGE for comparison with the DailyMed warning.",
+    "excluded_before_fourth_selected_term": [
+      "OFF LABEL USE",
+      "DRUG INEFFECTIVE",
+      "DRUG INTERACTION"
+    ]
+  },
+  "rows": [
+    {
+      "id": "WARF-2025-01",
+      "reaction_term": "FATIGUE",
+      "openfda_rank": 2,
+      "selection": "most_reported_after_process_filter",
+      "counts": {
+        "a": 238,
+        "n_drug": 3131,
+        "n_reaction": 46501,
+        "n_all": 1307794
+      },
+      "count_queries": {
+        "a": "https://api.fda.gov/drug/event.json?search=receivedate%3A%5B20250101+TO+20251231%5D+AND+patient.drug.openfda.generic_name%3A%22warfarin%22+AND+patient.reaction.reactionmeddrapt.exact%3A%22FATIGUE%22&limit=1",
+        "n_reaction": "https://api.fda.gov/drug/event.json?search=receivedate%3A%5B20250101+TO+20251231%5D+AND+patient.reaction.reactionmeddrapt.exact%3A%22FATIGUE%22&limit=1"
+      }
+    },
+    {
+      "id": "WARF-2025-02",
+      "reaction_term": "INTERNATIONAL NORMALISED RATIO INCREASED",
+      "openfda_rank": 4,
+      "selection": "most_reported_after_process_filter",
+      "counts": {
+        "a": 195,
+        "n_drug": 3131,
+        "n_reaction": 474,
+        "n_all": 1307794
+      },
+      "count_queries": {
+        "a": "https://api.fda.gov/drug/event.json?search=receivedate%3A%5B20250101+TO+20251231%5D+AND+patient.drug.openfda.generic_name%3A%22warfarin%22+AND+patient.reaction.reactionmeddrapt.exact%3A%22INTERNATIONAL+NORMALISED+RATIO+INCREASED%22&limit=1",
+        "n_reaction": "https://api.fda.gov/drug/event.json?search=receivedate%3A%5B20250101+TO+20251231%5D+AND+patient.reaction.reactionmeddrapt.exact%3A%22INTERNATIONAL+NORMALISED+RATIO+INCREASED%22&limit=1"
+      }
+    },
+    {
+      "id": "WARF-2025-03",
+      "reaction_term": "DIARRHOEA",
+      "openfda_rank": 5,
+      "selection": "most_reported_after_process_filter",
+      "counts": {
+        "a": 187,
+        "n_drug": 3131,
+        "n_reaction": 41672,
+        "n_all": 1307794
+      },
+      "count_queries": {
+        "a": "https://api.fda.gov/drug/event.json?search=receivedate%3A%5B20250101+TO+20251231%5D+AND+patient.drug.openfda.generic_name%3A%22warfarin%22+AND+patient.reaction.reactionmeddrapt.exact%3A%22DIARRHOEA%22&limit=1",
+        "n_reaction": "https://api.fda.gov/drug/event.json?search=receivedate%3A%5B20250101+TO+20251231%5D+AND+patient.reaction.reactionmeddrapt.exact%3A%22DIARRHOEA%22&limit=1"
+      }
+    },
+    {
+      "id": "WARF-2025-04",
+      "reaction_term": "HEADACHE",
+      "openfda_rank": 7,
+      "selection": "most_reported_after_process_filter",
+      "counts": {
+        "a": 184,
+        "n_drug": 3131,
+        "n_reaction": 33262,
+        "n_all": 1307794
+      },
+      "count_queries": {
+        "a": "https://api.fda.gov/drug/event.json?search=receivedate%3A%5B20250101+TO+20251231%5D+AND+patient.drug.openfda.generic_name%3A%22warfarin%22+AND+patient.reaction.reactionmeddrapt.exact%3A%22HEADACHE%22&limit=1",
+        "n_reaction": "https://api.fda.gov/drug/event.json?search=receivedate%3A%5B20250101+TO+20251231%5D+AND+patient.reaction.reactionmeddrapt.exact%3A%22HEADACHE%22&limit=1"
+      }
+    },
+    {
+      "id": "WARF-2025-05",
+      "reaction_term": "HAEMORRHAGE",
+      "openfda_rank": 61,
+      "selection": "dailymed_reference_example",
+      "counts": {
+        "a": 53,
+        "n_drug": 3131,
+        "n_reaction": 7064,
+        "n_all": 1307794
+      },
+      "count_queries": {
+        "a": "https://api.fda.gov/drug/event.json?search=receivedate%3A%5B20250101+TO+20251231%5D+AND+patient.drug.openfda.generic_name%3A%22warfarin%22+AND+patient.reaction.reactionmeddrapt.exact%3A%22HAEMORRHAGE%22&limit=1",
+        "n_reaction": "https://api.fda.gov/drug/event.json?search=receivedate%3A%5B20250101+TO+20251231%5D+AND+patient.reaction.reactionmeddrapt.exact%3A%22HAEMORRHAGE%22&limit=1"
+      }
+    }
+  ]
+}

@@ -1,26 +1,32 @@
 """Досье безопасности препарата — интерфейс Streamlit."""
 
 import os
+from pathlib import Path
 
 import altair as alt
 import pandas as pd
 import streamlit as st
 
-# Ключи из Streamlit Secrets → в окружение, откуда их читают агенты
-for key in ("GEMINI_API_KEY", "GEMINI_MODEL", "OPENFDA_API_KEY"):
-    try:
-        if key in st.secrets and not os.environ.get(key):
-            os.environ[key] = str(st.secrets[key])
-    except Exception:
-        pass  # файла секретов нет — работаем без них
+# Передаём необязательный ключ openFDA клиенту через окружение.
+try:
+    if "OPENFDA_API_KEY" in st.secrets and not os.environ.get("OPENFDA_API_KEY"):
+        os.environ["OPENFDA_API_KEY"] = str(st.secrets["OPENFDA_API_KEY"])
+except Exception:
+    pass  # файла секретов нет — работаем без ключа
 
 import orchestrator  # noqa: E402  (после установки ключей)
-from agents import llm  # noqa: E402
+from agents import literature  # noqa: E402
 from agents.label_agent import SECTIONS  # noqa: E402
 
 st.set_page_config(page_title="Досье безопасности препарата", page_icon="💊", layout="wide")
+st.html(Path(__file__).with_name("interface.css"))
 
-page = st.sidebar.radio("Раздел", ["Досье", "MCP-инструменты"])
+page = st.sidebar.radio("Раздел", ["Досье", "Вопрос по инструкциям", "MCP-инструменты"])
+if page == "Вопрос по инструкциям":
+    from rag_screen import render
+
+    render()
+    st.stop()
 if page == "MCP-инструменты":
     from mcp_tools.screen import render
 
@@ -28,13 +34,13 @@ if page == "MCP-инструменты":
     st.stop()
 
 VERDICT_COLORS = {
-    "кандидат в сигнал": "#d1495b",
-    "возможная серия дублей": "#8e6fb5",
-    "выделяется (нет инструкции для сверки)": "#e07a5f",
-    "ожидаемая, подтверждается": "#edae49",
-    "в инструкции, не выделяется": "#66a182",
-    "фон": "#a0a0a0",
-    "служебная запись": "#d0d0d0",
+    "кандидат в сигнал": "#9E3A42",
+    "возможная серия дублей": "#775784",
+    "выделяется (нет инструкции для сверки)": "#A65031",
+    "ожидаемая, подтверждается": "#9B691C",
+    "в инструкции, не выделяется": "#49745B",
+    "фон": "#7D6E63",
+    "служебная запись": "#AE9E92",
 }
 
 EXAMPLES = {
@@ -46,8 +52,7 @@ EXAMPLES = {
 
 
 @st.cache_data(ttl=6 * 3600, show_spinner=False)
-def cached_run(drugs, question, llm_on):
-    # llm_on входит в ключ кэша, чтобы после добавления ключа не брать старый ответ
+def cached_run(drugs, question):
     return orchestrator.run(list(drugs), question)
 
 
@@ -59,11 +64,10 @@ def parse_drugs(text):
 
 # ---------- Боковая панель ----------
 with st.sidebar:
+    st.divider()
     st.header("О приложении")
     st.write(
-        "Мультиагентная система сравнивает **официальную инструкцию** (DailyMed) "
-        "с **реальными сообщениями о нежелательных реакциях** (FAERS) и выделяет "
-        "реакции, о которых часто сообщают, но которых нет в инструкции."
+        "Досье сопоставляет инструкцию к препарату с сообщениями о нежелательных реакциях."
     )
     st.markdown(
         "**Источники**\n"
@@ -71,7 +75,7 @@ with st.sidebar:
         "- [FAERS](https://open.fda.gov/data/faers/) — сообщения о нежелательных реакциях\n\n"
         "Оба получены через [openFDA API](https://open.fda.gov/apis/)."
     )
-    st.markdown(f"**LLM:** {'Gemini подключена ✅' if llm.available() else 'не подключена — сводку собирает код'}")
+    st.caption("Сводка собирается локально по правилам.")
     st.warning(
         "Учебный проект, не медицинская рекомендация. FAERS — спонтанные сообщения: "
         "они не доказывают, что реакцию вызвал препарат. Названия — международные, "
@@ -79,33 +83,40 @@ with st.sidebar:
     )
 
 # ---------- Ввод ----------
-st.title("💊 Досье безопасности препарата")
-st.caption("Что обещано в инструкции ↔ что сообщают на практике")
+with st.container(key="page_intro"):
+    st.title("Досье безопасности препарата", anchor=False)
+    st.markdown("Инструкции, сообщения о нежелательных реакциях и публикации по выбранному препарату.")
 
 if "drugs" not in st.session_state:
     st.session_state.drugs, st.session_state.question = EXAMPLES["Варфарин + амиодарон"]
 
-cols = st.columns(len(EXAMPLES))
-for col, (title, (d, q)) in zip(cols, EXAMPLES.items()):
-    if col.button(title, width="stretch"):
-        st.session_state.drugs, st.session_state.question = d, q
+with st.container(key="dossier_form"):
+    st.subheader("Запрос к досье", anchor=False)
+    st.caption("Готовые примеры")
+    with st.container(horizontal=True):
+        for title, (d, q) in EXAMPLES.items():
+            if st.button(title):
+                st.session_state.drugs, st.session_state.question = d, q
 
-drugs_text = st.text_input(
-    "Препарат или сочетание (через запятую или +)", key="drugs",
-    help="Международное название латиницей. Частые русские названия тоже понимаются: варфарин, метформин…",
-)
-question = st.text_input("Вопрос или особенности пациента (необязательно)", key="question")
-
-if not st.button("Собрать досье", type="primary"):
-    st.stop()
+    drugs_text = st.text_input(
+        "Препарат или сочетание (через запятую или +)", key="drugs",
+        help="Международное название латиницей. Частые русские названия тоже понимаются: варфарин, метформин…",
+    )
+    question = st.text_input("Вопрос или особенности пациента (необязательно)", key="question")
+    submitted = st.button("Собрать досье", type="primary")
 
 drugs = parse_drugs(drugs_text)
-if not drugs:
-    st.error("Введите хотя бы один препарат.")
+request = (drugs, question.strip())
+if submitted:
+    if not drugs:
+        st.error("Введите хотя бы один препарат.")
+        st.stop()
+    with st.spinner("Агенты собирают данные из DailyMed и FAERS…"):
+        st.session_state.dossier = (request, cached_run(*request))
+    st.session_state.pop("literature", None)
+if "dossier" not in st.session_state or st.session_state.dossier[0] != request:
     st.stop()
-
-with st.spinner("Агенты собирают данные из DailyMed и FAERS…"):
-    res = cached_run(drugs, question.strip(), llm.available())
+res = st.session_state.dossier[1]
 
 for err in res["errors"]:
     st.error(err)
@@ -118,18 +129,19 @@ if res.get("missing"):
 faers, rows = res.get("faers"), res.get("rows", [])
 
 # ---------- Метрики ----------
+st.subheader("Результаты досье", anchor=False)
 m = st.columns(4)
 if faers:
     if faers.get("deduplicated"):
         m[0].metric("Уникальных случаев FAERS", f"{faers['n_reports']:,}".replace(",", " "),
                     f"из {faers['n_raw']:,} сообщений, дублей {faers['n_duplicates']:,}".replace(",", " "),
-                    delta_color="off")
+                    delta_color="off", border=True)
     else:
-        m[0].metric("Сообщений в FAERS", f"{faers['n_reports']:,}".replace(",", " "))
+        m[0].metric("Сообщений в FAERS", f"{faers['n_reports']:,}".replace(",", " "), border=True)
     m[1].metric("Серьёзных", f"{faers['n_serious']:,}".replace(",", " "),
-                f"{faers['n_serious'] / faers['n_reports']:.0%}", delta_color="off")
-    m[2].metric("С исходом смерть", f"{faers['n_deaths']:,}".replace(",", " "), delta_color="off")
-m[3].metric("Кандидатов в сигнал", sum(r["verdict"] == "кандидат в сигнал" for r in rows))
+                f"{faers['n_serious'] / faers['n_reports']:.0%}", delta_color="off", border=True)
+    m[2].metric("С исходом смерть", f"{faers['n_deaths']:,}".replace(",", " "), delta_color="off", border=True)
+m[3].metric("Кандидатов в сигнал", sum(r["verdict"] == "кандидат в сигнал" for r in rows), border=True)
 
 tab_sum, tab_sig, tab_label, tab_trace, tab_arch = st.tabs(
     ["Сводка", "Сигналы", "Инструкция", "Трасса агентов", "Как это работает"]
@@ -138,22 +150,10 @@ tab_sum, tab_sig, tab_label, tab_trace, tab_arch = st.tabs(
 # ---------- Сводка ----------
 with tab_sum:
     st.caption(f"Сводку написал: {res['summary_by']}. Каждый пункт ссылается на источник.")
-    if llm.available() and res["summary_by"].startswith("код"):
-        st.warning(f"Gemini не ответила, сводка собрана кодом. Причина: {llm.last_error}")
     st.markdown(res["summary"])
     for it in res.get("interactions", []):
         with st.expander(f"Цитата: инструкция {it['in_label_of']} о {it['mentions']}"):
             st.write(it["quote"])
-    rounds = res.get("critic_rounds") or []
-    if rounds:
-        with st.expander("Как работал критик"):
-            for r in rounds:
-                if r["issues"]:
-                    st.write(f"Круг {r['round']}: замечаний {len(r['issues'])}")
-                    for i in r["issues"]:
-                        st.write("•", i)
-                else:
-                    st.write(f"Круг {r['round']}: замечаний нет ✅")
 
 # ---------- Сигналы ----------
 with tab_sig:
@@ -176,7 +176,7 @@ with tab_sig:
             )
         chart = (
             alt.Chart(df)
-            .mark_bar()
+            .mark_bar(cornerRadiusEnd=3)
             .encode(
                 x=alt.X("reports:Q", title="Сообщений"),
                 y=alt.Y("reaction:N", sort="-x", title=None),
@@ -199,9 +199,51 @@ with tab_sig:
             "Итог": df["verdict"],
         })
         st.dataframe(table, hide_index=True, width="stretch")
-        st.markdown(
-            r"""
-**Как считается сигнал.** По всей базе FAERS строится таблица 2×2: сообщения с препаратом / без,
+
+        st.subheader("Публикации по реакции")
+        ordered_rows = sorted(rows, key=lambda row: row["verdict"] != "кандидат в сигнал")
+        reaction = st.selectbox(
+            "Реакция FAERS", list(dict.fromkeys(row["reaction"] for row in ordered_rows)),
+            format_func=literature.reaction_label,
+        )
+        try:
+            query = literature.pubmed_query(res["drugs"], reaction)
+        except ValueError as error:
+            st.info(str(error))
+        else:
+            st.caption(f"Запрос к PubMed через Arca: {query}")
+            if st.button("Найти статьи в PubMed"):
+                try:
+                    with st.spinner("Поиск в PubMed…"):
+                        papers = literature.search_pubmed(query)
+                    st.session_state.literature = {"query": query, "papers": papers}
+                except ValueError as error:
+                    st.error(str(error))
+            found = st.session_state.get("literature")
+            if found and found["query"] == query:
+                if not found["papers"]:
+                    st.info("По этому запросу публикаций не найдено.")
+                for paper in found["papers"]:
+                    with st.expander(paper["title"]):
+                        st.link_button(f"PubMed · PMID {paper['pmid']}", paper["url"])
+                        st.text(paper["abstract"] or "Аннотация недоступна.")
+                if any(paper["abstract"] for paper in found["papers"]):
+                    if st.button("Объяснить аннотации локально"):
+                        try:
+                            with st.spinner("Ollama разбирает аннотации…"):
+                                found["findings"], _ = literature.explain_papers(found["papers"], query)
+                        except ValueError as error:
+                            st.error(str(error))
+                    if findings := found.get("findings"):
+                        st.caption("Объяснение локальной модели. Для проверки откройте аннотацию.")
+                        for item in findings:
+                            st.text(item["text"])
+                            pmid = item["pmid"]
+                            st.markdown(f"[Источник · PMID {pmid}](https://pubmed.ncbi.nlm.nih.gov/{pmid}/)")
+        with st.expander("Как считается сигнал"):
+            st.markdown(
+                r"""
+По всей базе FAERS строится таблица 2×2: сообщения с препаратом / без,
 с реакцией / без. **PRR** (proportional reporting ratio) показывает, во сколько раз реакцию
 упоминают с этим препаратом чаще, чем со всеми остальными:
 
@@ -216,7 +258,7 @@ $c$ — сообщения с реакцией без препарата, $c+d$ 
 Сверка с инструкцией идёт по словам, поэтому синонимы иногда не распознаются —
 «не найдено» означает «стоит посмотреть», а не «точно отсутствует».
 """
-        )
+            )
 
 # ---------- Инструкция ----------
 with tab_label:
@@ -247,21 +289,19 @@ with tab_arch:
     st.graphviz_chart(
         """
 digraph {
-  rankdir=LR; node [shape=box, style="rounded,filled", fillcolor="#f4f1ea", fontname="Helvetica"];
-  ui [label="Интерфейс\\n(Streamlit)", fillcolor="#dbeafe"];
+  rankdir=LR; node [shape=box, style="rounded,filled", fillcolor="#faf3ea", fontname="Helvetica"];
+  ui [label="Интерфейс\\n(Streamlit)", fillcolor="#f1dfce"];
   orch [label="Оркестратор\\n(порядок шагов в коде)"];
   norm [label="Нормализатор\\nназваний"];
   lab [label="Агент DailyMed\\n(инструкции)"];
   fa [label="Агент FAERS\\n(сообщения)"];
   an [label="Аналитик\\nPRR + сверка"];
-  rt [label="Маршрутизатор\\n(LLM выбирает разделы)", fillcolor="#fde68a"];
-  syn [label="Синтезатор\\n(LLM пишет сводку)", fillcolor="#fde68a"];
-  cr [label="Критик\\n(проверка ссылок и чисел)"];
+  rt [label="Маршрутизатор\\n(выбирает разделы по правилам)", fillcolor="#ecd8c5"];
+  syn [label="Синтезатор\\n(собирает сводку из фактов)", fillcolor="#ecd8c5"];
   ui -> orch -> norm;
   norm -> lab [label="параллельно"]; norm -> fa [label="параллельно"];
   lab -> an; fa -> an; an -> rt -> syn;
-  syn -> cr [label="черновик"]; cr -> syn [label="замечания\\n(≤2 кругов)", style=dashed];
-  cr -> ui [label="сводка"];
+  syn -> ui [label="сводка"];
 }
 """
     )
@@ -271,10 +311,6 @@ digraph {
 |---|---|
 | Цепочка (конвейер) | нормализация → источники → аналитик → синтез |
 | Параллельное выполнение | агенты DailyMed и FAERS работают одновременно |
-| Маршрутизация | LLM выбирает разделы инструкции под вопрос |
-| Рефлексия | критик проверяет сводку и возвращает её на доработку |
-
-Порядок шагов задан кодом (workflow): так поведение предсказуемо и проверяемо.
-Модель принимает решения в двух местах — в маршрутизаторе и в синтезаторе.
+| Маршрутизация | правила выбирают разделы инструкции под вопрос |
 """
     )

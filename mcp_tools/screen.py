@@ -23,6 +23,8 @@ NAMES = {
     "search_medical": "Поиск медицинских и регуляторных записей · FDA",
     "search_papers": "Поиск публикаций · PubMed",
     "list_calculators": "Методики, единицы и границы · каталог",
+    "lookup_reaction": "Найти строку по реакции · FAERS",
+    "calculate_prr": "Рассчитать PRR по счётчикам",
 }
 
 
@@ -192,7 +194,7 @@ def show_result(packet):
         return
     data = answer.get("structuredContent")
     if isinstance(data, dict) and "value" in data and "unit" in data:
-        st.metric("Результат", f"{data['value']} {data['unit']}")
+        st.metric("Результат", f"{data['value']} {data['unit']}", border=True)
         st.badge(data["category"], color=data.get("color", "gray"))
         st.write(data["interpretation"])
         st.table([{"Компонент": key, "Значение": str(value)} for key, value in data["components"].items()])
@@ -224,7 +226,9 @@ def show_result(packet):
 
 
 def render():
-    st.title("MCP-инструменты")
+    with st.container(key="page_intro"):
+        st.title("MCP-инструменты", anchor=False)
+        st.markdown("Выберите подключение, вызовите инструмент и посмотрите обмен в инспекторе JSON-RPC.")
     source = st.radio("Подключение", list(SOURCES), format_func=SOURCES.get, horizontal=True)
     if source == "remote":
         st.caption("Учебный поиск по публичным источникам. Вводите тему или название препарата.")

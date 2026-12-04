@@ -9,7 +9,7 @@
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from agents import analyst, faers_agent, label_agent, llm, normalizer, router, synthesizer
+from agents import analyst, faers_agent, label_agent, normalizer, router, synthesizer
 from agents.label_agent import SECTIONS
 
 
@@ -106,28 +106,16 @@ def run(drug_inputs, question=""):
 
     # 4. Маршрутизатор: какие разделы инструкции нужны под вопрос
     t = time.time()
-    routed, decided = {}, "правила"
+    routed = {}
     for label in labels:
-        fields, decided = router.route(question, list(label["sections"]), len(names))
-        routed[label["generic_name"]] = fields
-    trace.add("Маршрутизатор", f"маршрутизация (решает: {decided})", t,
+        routed[label["generic_name"]] = router.route(question, label["sections"], len(names))
+    trace.add("Маршрутизатор", "маршрутизация по правилам", t,
               {k: [SECTIONS[f] for f in v] for k, v in routed.items()})
     result["routed"] = routed
 
-    # 5. Синтезатор ⇄ критик
+    # 5. Синтезатор собирает сводку локально
     t = time.time()
-    allowed = {SECTIONS[f] for fields in routed.values() for f in fields}
-    facts = synthesizer.build_facts(labels, routed, faers, rows, interactions)
-    numbers = synthesizer.allowed_numbers(faers, rows, facts)
-    summary, rounds = (None, [])
-    if llm.available():
-        summary, rounds = synthesizer.synthesize(names, question, facts, allowed, numbers)
-    if summary is None:
-        summary = synthesizer.fallback_summary(labels, routed, faers, rows, interactions)
-        result["summary_by"] = "код (без LLM)"
-    else:
-        result["summary_by"] = f"LLM ({llm.used_model}) + критик"
-    trace.add("Синтезатор ⇄ Критик", "рефлексия", t,
-              rounds or "LLM не подключена, сводка собрана кодом")
-    result.update(summary=summary, critic_rounds=rounds, facts=facts)
+    result["summary"] = synthesizer.summarize(labels, routed, faers, rows, interactions)
+    result["summary_by"] = "код (без LLM)"
+    trace.add("Синтезатор", "сборка сводки", t, "Сводка собрана локально по правилам")
     return result
